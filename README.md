@@ -1,6 +1,6 @@
 # LittleSteps — Kindergarten School App
 
-> **Build status:** Step 1 (multi-school database) ✅ done: see [docs/DATABASE.md](docs/DATABASE.md). Step 2 (API layer), Step 3 (mobile app update) and Step 4 (admin portal) are next. Until Step 3, the mobile app code still expects the old single-school schema.
+> **Build status:** Step 1 (multi-school database) ✅ [docs/DATABASE.md](docs/DATABASE.md) · Step 2 (API layer) ✅ [docs/API.md](docs/API.md) · Step 3 (mobile app update) and Step 4 (admin portal) are next. Until Step 3, the mobile app code still expects the old single-school schema.
 
 A mobile app (iOS, Android, web) for kindergartens. Teachers record the day, and parents see their own child's day as it happens.
 

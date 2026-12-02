@@ -6,9 +6,10 @@
 //   2. Scheduled / manual call with {} → retries any unsent rows from the last 24h
 //
 // Required secrets (supabase secrets set ...):
-//   PUSH_WEBHOOK_SECRET   shared secret; the webhook must send "Authorization: Bearer <secret>"
+//   WEBHOOK_SECRET        shared secret (min 16 chars); the webhook must send "Authorization: Bearer <secret>"
 //   (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically)
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { isAuthorized } from '../_shared/webhook.ts';
 
 type Outbox = { id: string; user_id: string; title: string; body: string; data: Record<string, unknown> };
 
@@ -18,8 +19,7 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 });
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get('PUSH_WEBHOOK_SECRET');
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!isAuthorized(req, Deno.env.get('WEBHOOK_SECRET'))) {
     return new Response('unauthorized', { status: 401 });
   }
 

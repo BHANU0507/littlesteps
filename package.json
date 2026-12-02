@@ -41,7 +41,10 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test:db": "node supabase/tests/rls.test.mjs ."
+    "test:db": "node supabase/tests/rls.test.mjs . && node supabase/tests/api.test.mjs .",
+    "test:api-client": "npm --prefix packages/api test",
+    "test:functions": "npx deno@latest test supabase/functions/",
+    "test": "npm run test:db && npm run test:api-client"
   },
   "private": true
 }

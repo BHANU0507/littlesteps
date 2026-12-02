@@ -1,0 +1,16 @@
+{
+  "name": "@littlesteps/api",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Typed client for the LittleSteps API layer, shared by the mobile app and the admin portal",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "peerDependencies": {
+    "@supabase/supabase-js": "^2.0.0"
+  }
+}

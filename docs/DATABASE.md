@@ -37,6 +37,7 @@ Built-in guarantees (all covered by tests):
 * `school_id` is filled in by the database from the child or class, so an app can't write into another school.
 * Children can't move between schools, classes must belong to the child's school, and teachers and parents must be members of that school.
 * Plan limits (max children, max staff) are enforced on insert.
+* "Today" for attendance and diaries is the **school's local date**, not the server's (UTC).
 * A school always keeps at least one active admin.
 * Parents change care info (allergies, consent) only through `update_child_care_info()`.
 
@@ -114,9 +115,11 @@ The apps use it for routing and the school switcher. Security rules still read t
 | `supabase/migrations/…300_security.sql` | RLS policies on every table, storage policies, parent RPC, chat inbox |
 | `supabase/migrations/…400_events.sql` | Events, notifications fan-out, push tokens, audit log, realtime |
 | `supabase/migrations/…500_auth.sql` | Invite-only sign-up, `claim_invitations()`, admin safeguards, login token hook |
+| `supabase/migrations/…600_api.sql` | Step 2 server functions; see [API.md](API.md) |
 | `supabase/seed.sql` | **Dev only.** Two schools and six invited test users |
 | `supabase/bootstrap.sql` | **Production.** Creates your super admin invitation |
-| `supabase/tests/rls.test.mjs` | 99 security tests (`npm run test:db`) |
+| `supabase/tests/rls.test.mjs` | 99 security tests |
+| `supabase/tests/api.test.mjs` | 103 API tests (both run with `npm run test:db`) |
 
 ## Going live: Step 1
 
