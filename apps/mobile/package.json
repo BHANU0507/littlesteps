@@ -4,14 +4,15 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
-    "start": "expo start",
+    "start": "expo start --go",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
     "build:web-test": "expo export --platform web --output-dir dist-web",
-    "test:e2e": "node e2e/run.mjs dist-web"
+    "test:e2e": "node e2e/run.mjs dist-web",
+    "start:dev-build": "expo start --dev-client"
   },
   "dependencies": {
     "@expo-google-fonts/baloo-2": "^0.4.2",

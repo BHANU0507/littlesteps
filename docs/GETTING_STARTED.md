@@ -75,7 +75,7 @@ npm run mobile
 ```
 
 * Press **w** to open it in the browser. This is the quickest way to try it.
-* Or scan the QR code with **Expo Go** (phone and laptop on the same Wi-Fi). If Expo Go says the project needs a different SDK version, use the web version for now, or make a development build (section 7).
+* Or scan the QR code with **Expo Go** (phone and laptop on the same Wi-Fi). On iPhone use the Camera app; on Android scan from inside Expo Go. `npm run mobile` starts in Expo Go mode; once you have a development build (section 7), use `npm run start:dev-build -w @littlesteps/mobile`. If Expo Go says the project needs a different SDK version, use the web version for now, or make a development build (section 7).
 
 In the app, tap **"Invited by your school? Create your account"** and use one of these emails (any password of 8+ characters):
 
