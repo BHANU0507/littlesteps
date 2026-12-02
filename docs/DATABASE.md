@@ -116,6 +116,7 @@ The apps use it for routing and the school switcher. Security rules still read t
 | `supabase/migrations/…400_events.sql` | Events, notifications fan-out, push tokens, audit log, realtime |
 | `supabase/migrations/…500_auth.sql` | Invite-only sign-up, `claim_invitations()`, admin safeguards, login token hook |
 | `supabase/migrations/…600_api.sql` | Step 2 server functions; see [API.md](API.md) |
+| `supabase/migrations/…700_fix_overview.sql` | Fix for the super admin school list on real Supabase |
 | `supabase/seed.sql` | **Dev only.** Two schools and six invited test users |
 | `supabase/bootstrap.sql` | **Production.** Creates your super admin invitation |
 | `supabase/tests/rls.test.mjs` | 99 security tests |

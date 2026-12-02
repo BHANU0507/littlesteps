@@ -44,6 +44,7 @@ npm run typecheck
    4. `20261202000400_events.sql`
    5. `20261202000500_auth.sql`
    6. `20261202000600_api.sql`
+   7. `20261202000700_fix_overview.sql`
 3. Then paste and run **`supabase/seed.sql`**. It adds two test schools, classes, children and invitations. Use it on test projects only, never on the real one.
 4. **Authentication → Sign In / Providers → Email:** turn **off** "Confirm email". The test emails are fake, so confirmation mails can't arrive.
 5. **Authentication → Hooks:** add a **Custom Access Token** hook and pick `public.custom_access_token_hook`.
@@ -120,4 +121,4 @@ Do this once everything works locally:
   * Add the three `EXPO_PUBLIC_…` values as EAS environment variables (`npx eas-cli@latest env:create`) so cloud builds get them.
 * **Website:** deploy `apps/admin` to Vercel ([apps/admin/README.md](../apps/admin/README.md)).
 * **Emails and push:** deploy `send-email` and `send-push` and set their secrets ([docs/API.md](API.md), README "Push notifications").
-* **Real data:** use a **new** Supabase project for production. Run the six migrations, **not** `seed.sql`, then `bootstrap.sql` with your own email to create your super admin.
+* **Real data:** use a **new** Supabase project for production. Run all the migrations, **not** `seed.sql`, then `bootstrap.sql` with your own email to create your super admin.

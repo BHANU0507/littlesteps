@@ -9,7 +9,7 @@ export async function setup(root = '.') {
   await db.exec(`
     create role anon; create role authenticated; create role supabase_auth_admin;
     create schema auth;
-    create table auth.users (id uuid primary key default gen_random_uuid(), email text);
+    create table auth.users (id uuid primary key default gen_random_uuid(), email varchar(255)); -- same type as real Supabase
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create schema storage;
