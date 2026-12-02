@@ -1,0 +1,11 @@
+/* LittleSteps brand tokens as CSS variables (web). */
+:root {
+  --ls-bg: #FFF8E7; --ls-paper: #FFFDF7; --ls-card: #FFFFFF; --ls-soft: #FFF1C2;
+  --ls-ink: #2B1740; --ls-muted: #7A6A88; --ls-border: #EADFF5;
+  --ls-plum: #6C3FC5; --ls-plum-dark: #4E2A99; --ls-sun: #FFB400; --ls-sun-dark: #D99100;
+  --ls-tomato: #FF5A4E; --ls-tomato-dark: #D63E33; --ls-sky: #2FA4FF; --ls-sky-dark: #1A7FD1;
+  --ls-leaf: #2BB673; --ls-leaf-dark: #1E8C57; --ls-pink: #FF7EB6; --ls-pink-dark: #D9568F;
+  --ls-teal: #14B8A6; --ls-muted2: #E8E0EF; --ls-muted-dark: #C9BDD6;
+  --ls-font-display: "Baloo 2", "Nunito", system-ui, sans-serif;
+  --ls-font-body: "Nunito", system-ui, sans-serif;
+}

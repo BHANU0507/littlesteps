@@ -48,3 +48,9 @@ supabase/.branches/
 
 # local tool settings
 .claude/
+
+# Next.js (admin website)
+apps/admin/.next/
+apps/admin/next-env.d.ts
+apps/admin/e2e/screenshots/
+*.tsbuildinfo

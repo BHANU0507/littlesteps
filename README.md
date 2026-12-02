@@ -1,6 +1,14 @@
 # LittleSteps — Kindergarten School App
 
-> **Build status:** Step 1 (multi-school database) ✅ [docs/DATABASE.md](docs/DATABASE.md) · Step 2 (API layer) ✅ [docs/API.md](docs/API.md) · Step 3 (mobile app update) and Step 4 (admin portal) are next. Until Step 3, the mobile app code still expects the old single-school schema.
+> **Build status:** Step 1 database ✅ [docs/DATABASE.md](docs/DATABASE.md) · Step 2 API ✅ [docs/API.md](docs/API.md) · Step 3 admin website ✅ [apps/admin](apps/admin/README.md) · Step 4 mobile app update: next (the app in `apps/mobile` still uses the old single-school setup until then).
+>
+> ```
+> apps/mobile     Expo app for teachers & parents      npm run mobile
+> apps/admin      Next.js website for admins           npm run admin
+> packages/api    typed API client (both apps)
+> packages/brand  logo, colours, fonts, kid icons (both apps)
+> supabase/       database, security rules, server functions, emails
+> ```
 
 A mobile app (iOS, Android, web) for kindergartens. Teachers record the day, and parents see their own child's day as it happens.
 
