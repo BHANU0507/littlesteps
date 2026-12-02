@@ -8,6 +8,7 @@ import { useAuth } from './auth';
 import { routeFor, workspaceFor } from './notificationRoute';
 import { supabase } from './supabase';
 
+// Phones only; the web build uses push.web.ts instead.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,

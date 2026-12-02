@@ -30,8 +30,11 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
 });
-await new Promise((r) => server.listen(0, r));
-const BASE = `http://localhost:${server.address().port}`;
+// E2E_URL=http://localhost:8081 runs against `expo start --web` instead (development mode,
+// where React prints its warnings, which the production build hides).
+const DEV_URL = process.env.E2E_URL?.replace(/\/$/, '');
+if (!DEV_URL) await new Promise((r) => server.listen(0, r));
+const BASE = DEV_URL ?? `http://localhost:${server.address().port}`;
 
 // ---------- mock data ----------
 const S1 = '00000000-0000-0000-0000-0000000000a1', S2 = '00000000-0000-0000-0000-0000000000a2';
@@ -143,6 +146,14 @@ const errors = [];
 async function page(c, url) {
   const pg = await c.newPage();
   pg.on('pageerror', (e) => errors.push(`${url}: ${e.message}`));
+  // React / React Native warnings (only printed in development mode). Network noise from the
+  // mocked backend (aborted realtime sockets) is ignored.
+  pg.on('console', (m) => {
+    if (m.type() !== 'error' && m.type() !== 'warning') return;
+    const t = m.text();
+    if (/Failed to load resource|WebSocket|realtime|net::ERR/i.test(t)) return;
+    errors.push(`${url} [${m.type()}]: ${t.slice(0, 300)}`);
+  });
   await pg.goto(BASE + url);
   return pg;
 }
@@ -274,7 +285,7 @@ try {
   check('no page errors', errors.length === 0, errors);
 } finally {
   await browser.close();
-  server.close();
+  if (!DEV_URL) server.close();
 }
 console.log(`\n${pass} passed, ${fail} failed · screenshots in ${shots}`);
 process.exit(fail ? 1 : 0);

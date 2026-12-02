@@ -3,6 +3,7 @@
  * Every icon is a 48×48 drawing with a dark crayon outline.
  */
 import type { ReactElement } from 'react';
+import { Platform } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 const INK = '#2B1740';
@@ -193,10 +194,16 @@ const ICONS: Record<string, (mono?: string) => ReactElement> = {
 export type IconName = keyof typeof ICONS;
 export const ICON_NAMES = Object.keys(ICONS) as IconName[];
 
+// Icons are decoration: screen readers skip them. On the web the native-only props would
+// reach the DOM as unknown attributes (React warns), so use aria-hidden there instead.
+const decorative = (Platform.OS === 'web'
+  ? { 'aria-hidden': true }
+  : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' }) as object;
+
 export function KidIcon({ name, size = 32, mono }: { name: IconName; size?: number; mono?: string }) {
   const draw = ICONS[name] ?? ICONS.star;
   return (
-    <Svg width={size} height={size} viewBox="0 0 48 48" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={size} viewBox="0 0 48 48" {...decorative}>
       {draw(mono)}
     </Svg>
   );
