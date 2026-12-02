@@ -6,7 +6,7 @@ This guide takes you from the GitHub repo to the website and the app running on 
 
 | | Why |
 |---|---|
-| **Node.js 22 LTS** (nodejs.org) | Runs everything. Check with `node -v` |
+| **Node.js 22.13 or newer** (the LTS installer from nodejs.org) | Runs everything. Check with `node -v`. The app (Expo SDK 58) refuses older versions |
 | **Git** | Get the code |
 | **A Supabase account** (supabase.com, free) | Database, logins, photos |
 | **Expo Go** on your phone (App Store / Play Store) | Open the app on a real phone. Or skip it and use the web version |
