@@ -49,11 +49,6 @@
           "cameraPermission": "LittleSteps uses the camera to capture class moments and homework."
         }
       ]
-    ],
-    "extra": {
-      "eas": {
-        "projectId": ""
-      }
-    }
+    ]
   }
 }
