@@ -1,0 +1,3664 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LittleSteps API",
+    "version": "0.2.0",
+    "description": "Server functions for the LittleSteps kindergarten platform (super admin → school admin → teachers → parents).\n\n**How to try it:** set the server to your Supabase project ref, click **Authorize**, and paste your project's **anon key** into `apikey`. Then use **Sign in** to get an access token and paste it into `bearerAuth`. Every call runs as that user: the database checks permissions, so a parent can't call admin functions.\n\nDay-to-day reads and writes (attendance, diary, photos, chat) use the auto-generated table endpoints (`/rest/v1/<table>`), protected by Row Level Security. See `docs/DATABASE.md`. Apps should use the typed client in `packages/api` instead of calling these URLs by hand."
+  },
+  "servers": [
+    {
+      "url": "https://{project}.supabase.co/rest/v1",
+      "variables": {
+        "project": {
+          "default": "your-project-ref"
+        }
+      },
+      "description": "Your Supabase project (ref from Settings → General)"
+    },
+    {
+      "url": "http://127.0.0.1:54321/rest/v1",
+      "description": "Local Supabase (npx supabase start)"
+    }
+  ],
+  "security": [
+    {
+      "apikey": [],
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Sign in",
+      "description": "Get a token for \"Try it out\""
+    },
+    {
+      "name": "Me",
+      "description": "Any signed-in user"
+    },
+    {
+      "name": "Super admin",
+      "description": "Platform owners: schools and plans"
+    },
+    {
+      "name": "School admin",
+      "description": "One school: dashboard, settings, members"
+    },
+    {
+      "name": "Classes"
+    },
+    {
+      "name": "Children"
+    },
+    {
+      "name": "Invitations & members",
+      "description": "Invites are emailed automatically by the send-email function"
+    },
+    {
+      "name": "CSV import",
+      "description": "Preview with dry run, then import"
+    }
+  ],
+  "paths": {
+    "/auth/v1/token": {
+      "post": {
+        "operationId": "sign_in",
+        "tags": [
+          "Sign in"
+        ],
+        "summary": "Get an access token (email + password)",
+        "description": "Copy `access_token` from the response, click **Authorize** and paste it into **bearerAuth**. Uses the auth server, not /rest/v1.",
+        "servers": [
+          {
+            "url": "https://{project}.supabase.co",
+            "variables": {
+              "project": {
+                "default": "your-project-ref"
+              }
+            }
+          }
+        ],
+        "security": [
+          {
+            "apikey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grant_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "password"
+              ],
+              "default": "password"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "anita@sunflower.dev"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "example": "your-password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "expires_in": {
+                      "type": "integer"
+                    },
+                    "user": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Wrong email or password"
+          }
+        }
+      }
+    },
+    "/rpc/my_context": {
+      "post": {
+        "operationId": "my_context",
+        "tags": [
+          "Me"
+        ],
+        "summary": "Who am I? Schools, roles, branding",
+        "description": "**Who can call:** Any signed-in user\n\nCall once after login. Returns your profile, whether you are a super admin, every school you belong to with your roles and that school's settings (colour, logo, modules switched on, diary fields, school hours), and how many invitations are waiting for you.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyContext"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/claim_invitations": {
+      "post": {
+        "operationId": "claim_invitations",
+        "tags": [
+          "Me"
+        ],
+        "summary": "Accept invitations sent to my email",
+        "description": "**Who can call:** Any signed-in user\n\nFor people who already have an account and were invited somewhere new (e.g. a teacher invited as a parent at another school). Returns how many invitations were accepted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "example": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/invitation_preview": {
+      "post": {
+        "operationId": "invitation_preview",
+        "tags": [
+          "Me"
+        ],
+        "summary": "Preview an invitation link",
+        "description": "**Who can call:** Anyone, no login needed\n\nUsed by the invite page before sign-up. Never reveals the full email address.",
+        "security": [
+          {
+            "apikey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_token": {
+                    "type": "string",
+                    "description": "Token from the invitation link",
+                    "example": "a3f9…64 hex characters"
+                  }
+                },
+                "required": [
+                  "p_token"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_token": "a3f9…64 hex characters"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/update_child_care_info": {
+      "post": {
+        "operationId": "update_child_care_info",
+        "tags": [
+          "Me"
+        ],
+        "summary": "Update allergies, medical notes, photo consent",
+        "description": "**Who can call:** Parent of the child, or the child's staff",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_child": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000a2"
+                  },
+                  "p_photo_consent": {
+                    "type": "boolean",
+                    "example": true
+                  },
+                  "p_allergies": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "example": "Peanuts"
+                  },
+                  "p_medical_notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "example": ""
+                  }
+                },
+                "required": [
+                  "p_child",
+                  "p_photo_consent",
+                  "p_allergies",
+                  "p_medical_notes"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_child": "00000000-0000-0000-0000-0000000000a2",
+                "p_photo_consent": true,
+                "p_allergies": "Peanuts",
+                "p_medical_notes": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/my_threads": {
+      "post": {
+        "operationId": "my_threads",
+        "tags": [
+          "Me"
+        ],
+        "summary": "Chat inbox (one thread per child)",
+        "description": "**Who can call:** Any signed-in user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Only this school (optional)",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Thread"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/platform_create_school": {
+      "post": {
+        "operationId": "platform_create_school",
+        "tags": [
+          "Super admin"
+        ],
+        "summary": "Create a school and invite its first admin",
+        "description": "**Who can call:** Super admin\n\nThe school starts on **trial**. The admin invitation email is sent automatically (send-email function).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_name": {
+                    "type": "string",
+                    "description": "School name (2–120 chars)",
+                    "example": "Lotus Montessori"
+                  },
+                  "p_slug": {
+                    "type": "string",
+                    "description": "Short name: 3–40 lowercase letters, numbers, dashes. Unique.",
+                    "example": "lotus"
+                  },
+                  "p_admin_email": {
+                    "type": "string",
+                    "example": "lata@lotus.example",
+                    "format": "email"
+                  },
+                  "p_admin_name": {
+                    "type": "string",
+                    "example": "Lata Rao"
+                  },
+                  "p_timezone": {
+                    "type": "string",
+                    "description": "IANA timezone",
+                    "example": "Asia/Kolkata"
+                  },
+                  "p_country": {
+                    "type": "string",
+                    "description": "ISO country code",
+                    "example": "IN"
+                  },
+                  "p_plan": {
+                    "type": "string",
+                    "example": "starter"
+                  },
+                  "p_max_children": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 60
+                  },
+                  "p_max_staff": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 15
+                  }
+                },
+                "required": [
+                  "p_name",
+                  "p_slug",
+                  "p_admin_email",
+                  "p_admin_name"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_name": "Lotus Montessori",
+                "p_slug": "lotus",
+                "p_admin_email": "lata@lotus.example",
+                "p_admin_name": "Lata Rao",
+                "p_timezone": "Asia/Kolkata",
+                "p_country": "IN",
+                "p_plan": "starter",
+                "p_max_children": 60,
+                "p_max_staff": 15
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "school_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "invitation_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already exists (SQLSTATE 23505)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "23505",
+                  "message": "That short name is already taken",
+                  "hint": "slug",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/platform_set_school_status": {
+      "post": {
+        "operationId": "platform_set_school_status",
+        "tags": [
+          "Super admin"
+        ],
+        "summary": "Activate, suspend or archive a school",
+        "description": "**Who can call:** Super admin\n\nSuspending locks every member of the school out immediately.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_status": {
+                    "type": "string",
+                    "enum": [
+                      "trial",
+                      "active",
+                      "suspended",
+                      "archived"
+                    ],
+                    "example": "active"
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_status"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_status": "active"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (SQLSTATE P0002)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "P0002",
+                  "message": "Invitation not found, already accepted or already revoked",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/platform_update_plan": {
+      "post": {
+        "operationId": "platform_update_plan",
+        "tags": [
+          "Super admin"
+        ],
+        "summary": "Change a school's plan and limits",
+        "description": "**Who can call:** Super admin\n\nLimits cannot be set below what the school already uses.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_plan": {
+                    "type": "string",
+                    "example": "growth"
+                  },
+                  "p_max_children": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 120
+                  },
+                  "p_max_staff": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 25
+                  },
+                  "p_storage_limit_mb": {
+                    "type": "integer",
+                    "example": 4096
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_plan",
+                  "p_max_children",
+                  "p_max_staff"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_plan": "growth",
+                "p_max_children": 120,
+                "p_max_staff": 25,
+                "p_storage_limit_mb": 4096
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (SQLSTATE P0002)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "P0002",
+                  "message": "Invitation not found, already accepted or already revoked",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/platform_schools_overview": {
+      "post": {
+        "operationId": "platform_schools_overview",
+        "tags": [
+          "Super admin"
+        ],
+        "summary": "All schools with usage counts",
+        "description": "**Who can call:** Super admin\n\nCounts only. Super admins never see children's records.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SchoolOverview"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/platform_invite_admin": {
+      "post": {
+        "operationId": "platform_invite_admin",
+        "tags": [
+          "Super admin"
+        ],
+        "summary": "Invite another super admin",
+        "description": "**Who can call:** Super admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_email": {
+                    "type": "string",
+                    "example": "cofounder@example.com",
+                    "format": "email"
+                  },
+                  "p_name": {
+                    "type": "string",
+                    "example": "Co Founder"
+                  }
+                },
+                "required": [
+                  "p_email",
+                  "p_name"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_email": "cofounder@example.com",
+                "p_name": "Co Founder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Invitation id"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/school_dashboard": {
+      "post": {
+        "operationId": "school_dashboard",
+        "tags": [
+          "School admin"
+        ],
+        "summary": "Today's numbers for a school",
+        "description": "**Who can call:** School admin\n\n\"Today\" is the school's local date.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  }
+                },
+                "required": [
+                  "p_school"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/update_school_settings": {
+      "post": {
+        "operationId": "update_school_settings",
+        "tags": [
+          "School admin"
+        ],
+        "summary": "Branding, modules, diary fields, hours",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_patch": {
+                    "$ref": "#/components/schemas/SettingsPatch"
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_patch"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_patch": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/school_members": {
+      "post": {
+        "operationId": "school_members",
+        "tags": [
+          "School admin"
+        ],
+        "summary": "Everyone in the school, with email and links",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  }
+                },
+                "required": [
+                  "p_school"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SchoolMember"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/create_class": {
+      "post": {
+        "operationId": "create_class",
+        "tags": [
+          "Classes"
+        ],
+        "summary": "Create a class",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_name": {
+                    "type": "string",
+                    "example": "KG-3 Tulips"
+                  },
+                  "p_academic_year": {
+                    "type": "string",
+                    "example": "2026-27"
+                  },
+                  "p_room": {
+                    "type": "string",
+                    "example": "Room 4"
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_name",
+                  "p_academic_year"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_name": "KG-3 Tulips",
+                "p_academic_year": "2026-27",
+                "p_room": "Room 4"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "New class id"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already exists (SQLSTATE 23505)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "23505",
+                  "message": "That short name is already taken",
+                  "hint": "slug",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/update_class": {
+      "post": {
+        "operationId": "update_class",
+        "tags": [
+          "Classes"
+        ],
+        "summary": "Rename, change room, archive",
+        "description": "**Who can call:** School admin\n\nFields left null stay unchanged.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_class": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000c1"
+                  },
+                  "p_name": {
+                    "type": "string",
+                    "example": "KG-1 Sunflowers"
+                  },
+                  "p_room": {
+                    "type": "string",
+                    "example": "Room 2"
+                  },
+                  "p_archived": {
+                    "type": "boolean",
+                    "example": false
+                  }
+                },
+                "required": [
+                  "p_class"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_class": "00000000-0000-0000-0000-0000000000c1",
+                "p_name": "KG-1 Sunflowers",
+                "p_room": "Room 2",
+                "p_archived": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already exists (SQLSTATE 23505)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "23505",
+                  "message": "That short name is already taken",
+                  "hint": "slug",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/assign_teacher": {
+      "post": {
+        "operationId": "assign_teacher",
+        "tags": [
+          "Classes"
+        ],
+        "summary": "Assign a teacher to a class",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_class": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000c1"
+                  },
+                  "p_user": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_is_lead": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "p_class",
+                  "p_user"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_class": "00000000-0000-0000-0000-0000000000c1",
+                "p_user": "00000000-0000-0000-0000-000000000000",
+                "p_is_lead": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/unassign_teacher": {
+      "post": {
+        "operationId": "unassign_teacher",
+        "tags": [
+          "Classes"
+        ],
+        "summary": "Remove a teacher from a class",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_class": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000c1"
+                  },
+                  "p_user": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_class",
+                  "p_user"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_class": "00000000-0000-0000-0000-0000000000c1",
+                "p_user": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/add_child": {
+      "post": {
+        "operationId": "add_child",
+        "tags": [
+          "Children"
+        ],
+        "summary": "Add a child",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_first_name": {
+                    "type": "string",
+                    "example": "Rohan"
+                  },
+                  "p_last_name": {
+                    "type": "string",
+                    "example": "Gupta"
+                  },
+                  "p_class": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000c1"
+                  },
+                  "p_date_of_birth": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2022-03-14"
+                  },
+                  "p_photo_consent": {
+                    "type": "boolean",
+                    "example": true
+                  },
+                  "p_allergies": {
+                    "type": "string",
+                    "example": "Eggs"
+                  },
+                  "p_medical_notes": {
+                    "type": "string",
+                    "example": ""
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_first_name",
+                  "p_last_name"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_first_name": "Rohan",
+                "p_last_name": "Gupta",
+                "p_class": "00000000-0000-0000-0000-0000000000c1",
+                "p_date_of_birth": "2022-03-14",
+                "p_photo_consent": true,
+                "p_allergies": "Eggs",
+                "p_medical_notes": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "New child id"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field; or Plan limit reached (SQLSTATE P0001, hint \"plan_limit\")",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/update_child": {
+      "post": {
+        "operationId": "update_child",
+        "tags": [
+          "Children"
+        ],
+        "summary": "Edit, move class, graduate or withdraw",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_child": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000a2"
+                  },
+                  "p_patch": {
+                    "$ref": "#/components/schemas/ChildPatch"
+                  }
+                },
+                "required": [
+                  "p_child",
+                  "p_patch"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_child": "00000000-0000-0000-0000-0000000000a2",
+                "p_patch": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (SQLSTATE P0002)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "P0002",
+                  "message": "Invitation not found, already accepted or already revoked",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/link_guardian": {
+      "post": {
+        "operationId": "link_guardian",
+        "tags": [
+          "Children"
+        ],
+        "summary": "Link an existing parent to a child",
+        "description": "**Who can call:** School admin\n\nThe person must already be a parent at this school. Otherwise use invite_member.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_child": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000a2"
+                  },
+                  "p_user": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_relationship": {
+                    "type": "string",
+                    "example": "mother"
+                  }
+                },
+                "required": [
+                  "p_child",
+                  "p_user"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_child": "00000000-0000-0000-0000-0000000000a2",
+                "p_user": "00000000-0000-0000-0000-000000000000",
+                "p_relationship": "mother"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/unlink_guardian": {
+      "post": {
+        "operationId": "unlink_guardian",
+        "tags": [
+          "Children"
+        ],
+        "summary": "Unlink a parent from a child",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_child": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-0000000000a2"
+                  },
+                  "p_user": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_child",
+                  "p_user"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_child": "00000000-0000-0000-0000-0000000000a2",
+                "p_user": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/invite_member": {
+      "post": {
+        "operationId": "invite_member",
+        "tags": [
+          "Invitations & members"
+        ],
+        "summary": "Invite a teacher, parent or admin",
+        "description": "**Who can call:** School admin\n\nInviting the same email again **merges** into the open invitation. Inviting someone who is already a parent at this school **links the children immediately** (no email). The invitation email is sent automatically.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_email": {
+                    "type": "string",
+                    "example": "meera@example.com",
+                    "format": "email"
+                  },
+                  "p_full_name": {
+                    "type": "string",
+                    "example": "Meera Pillai"
+                  },
+                  "p_role": {
+                    "type": "string",
+                    "enum": [
+                      "school_admin",
+                      "teacher",
+                      "parent"
+                    ],
+                    "example": "teacher"
+                  },
+                  "p_class_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Teachers: classes to assign",
+                    "example": [
+                      "00000000-0000-0000-0000-0000000000c1"
+                    ]
+                  },
+                  "p_child_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Parents: children to link",
+                    "example": []
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_email",
+                  "p_full_name",
+                  "p_role"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_email": "meera@example.com",
+                "p_full_name": "Meera Pillai",
+                "p_role": "teacher",
+                "p_class_ids": [
+                  "00000000-0000-0000-0000-0000000000c1"
+                ],
+                "p_child_ids": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already exists (SQLSTATE 23505)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "23505",
+                  "message": "That short name is already taken",
+                  "hint": "slug",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/revoke_invitation": {
+      "post": {
+        "operationId": "revoke_invitation",
+        "tags": [
+          "Invitations & members"
+        ],
+        "summary": "Cancel an invitation",
+        "description": "**Who can call:** School admin (super admin for super-admin invites)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_invitation": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_invitation"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_invitation": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (SQLSTATE P0002)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "P0002",
+                  "message": "Invitation not found, already accepted or already revoked",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/resend_invitation": {
+      "post": {
+        "operationId": "resend_invitation",
+        "tags": [
+          "Invitations & members"
+        ],
+        "summary": "Resend with a fresh link",
+        "description": "**Who can call:** School admin (super admin for super-admin invites)\n\nCreates a new link (the old one stops working), extends expiry to 14 days and emails it again. Limited to once every 2 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_invitation": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_invitation"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_invitation": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (SQLSTATE P0002)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "P0002",
+                  "message": "Invitation not found, already accepted or already revoked",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/set_member_status": {
+      "post": {
+        "operationId": "set_member_status",
+        "tags": [
+          "Invitations & members"
+        ],
+        "summary": "Suspend or restore someone",
+        "description": "**Who can call:** School admin\n\nTakes effect immediately. You cannot suspend yourself; the last admin cannot be suspended.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_membership": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "p_status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "suspended"
+                    ],
+                    "example": "suspended"
+                  }
+                },
+                "required": [
+                  "p_membership",
+                  "p_status"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_membership": "00000000-0000-0000-0000-000000000000",
+                "p_status": "suspended"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (SQLSTATE P0002)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "P0002",
+                  "message": "Invitation not found, already accepted or already revoked",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/remove_member": {
+      "post": {
+        "operationId": "remove_member",
+        "tags": [
+          "Invitations & members"
+        ],
+        "summary": "Remove someone from the school",
+        "description": "**Who can call:** School admin\n\nAlso removes their class assignments (teachers) or child links (parents).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_membership": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "p_membership"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_membership": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done (no content)"
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (SQLSTATE P0002)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "P0002",
+                  "message": "Invitation not found, already accepted or already revoked",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/import_children": {
+      "post": {
+        "operationId": "import_children",
+        "tags": [
+          "CSV import"
+        ],
+        "summary": "Bulk import children (with parent invites)",
+        "description": "**Who can call:** School admin\n\nSend `p_dry_run: true` first to preview: nothing is saved and every row is checked. Then send `false` to import. One bad row never blocks the others. Siblings with the same parent email get one invitation. Max 2,000 rows.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_rows": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ChildImportRow"
+                    }
+                  },
+                  "p_dry_run": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_rows"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_rows": "",
+                "p_dry_run": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rpc/import_people": {
+      "post": {
+        "operationId": "import_people",
+        "tags": [
+          "CSV import"
+        ],
+        "summary": "Bulk invite teachers, admins and parents",
+        "description": "**Who can call:** School admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "p_school": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "p_rows": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PeopleImportRow"
+                    }
+                  },
+                  "p_dry_run": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "p_school",
+                  "p_rows"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "p_school": "00000000-0000-0000-0000-000000000001",
+                "p_rows": "",
+                "p_dry_run": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (SQLSTATE 22023); `hint` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "22023",
+                  "message": "Enter a valid email address",
+                  "hint": "email",
+                  "details": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (missing or expired JWT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "PGRST301",
+                  "message": "JWT expired",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (SQLSTATE 42501): wrong role or wrong school",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "42501",
+                  "message": "Only this school's admins can do this",
+                  "hint": null,
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apikey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "apikey",
+        "description": "Your project's anon (public) key: Supabase → Settings → API"
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "access_token from Sign in"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "description": "PostgREST error. `code` is the SQLSTATE; `hint` names the field for invalid input.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "22023"
+          },
+          "message": {
+            "type": "string",
+            "example": "Enter a valid email address"
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "email"
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SchoolSettings": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accent_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "example": "#FFB400"
+          },
+          "locale": {
+            "type": "string",
+            "example": "en"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "attendance",
+                "diary",
+                "photos",
+                "homework",
+                "remarks",
+                "chat",
+                "learning",
+                "notices",
+                "pickups"
+              ]
+            }
+          },
+          "diary_fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "meal",
+                "nap",
+                "mood",
+                "toilet",
+                "activities",
+                "note"
+              ]
+            }
+          },
+          "school_day_start": {
+            "type": "string",
+            "example": "08:00:00"
+          },
+          "school_day_end": {
+            "type": "string",
+            "example": "15:00:00"
+          }
+        }
+      },
+      "SettingsPatch": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accent_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "example": "#FFB400"
+          },
+          "locale": {
+            "type": "string",
+            "example": "en"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "attendance",
+                "diary",
+                "photos",
+                "homework",
+                "remarks",
+                "chat",
+                "learning",
+                "notices",
+                "pickups"
+              ]
+            }
+          },
+          "diary_fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "meal",
+                "nap",
+                "mood",
+                "toilet",
+                "activities",
+                "note"
+              ]
+            }
+          },
+          "school_day_start": {
+            "type": "string",
+            "example": "08:00:00"
+          },
+          "school_day_end": {
+            "type": "string",
+            "example": "15:00:00"
+          }
+        },
+        "description": "Send only the fields to change. Unknown keys are rejected.",
+        "example": {
+          "accent_color": "#14B8A6",
+          "modules": [
+            "attendance",
+            "diary",
+            "photos",
+            "chat"
+          ],
+          "school_day_start": "08:30"
+        }
+      },
+      "MySchool": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "trial",
+              "active"
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "school_admin",
+                "teacher",
+                "parent"
+              ]
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SchoolSettings"
+          }
+        }
+      },
+      "MyContext": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "full_name": {
+                "type": "string"
+              },
+              "phone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "avatar_path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "locale": {
+                "type": "string"
+              }
+            }
+          },
+          "platform_admin": {
+            "type": "boolean"
+          },
+          "schools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MySchool"
+            }
+          },
+          "pending_invitations": {
+            "type": "integer"
+          }
+        }
+      },
+      "InvitationPreview": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "not_found",
+              "accepted",
+              "revoked",
+              "expired",
+              null
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "platform_admin",
+              "school_admin",
+              "teacher",
+              "parent"
+            ]
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "email_hint": {
+            "type": "string",
+            "example": "ri•••@mail.com"
+          },
+          "school_name": {
+            "type": "string"
+          },
+          "accent_color": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Thread": {
+        "type": "object",
+        "properties": {
+          "child_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "school_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "last_body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "unread": {
+            "type": "integer"
+          }
+        }
+      },
+      "SchoolOverview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "children": {
+            "type": "integer"
+          },
+          "max_children": {
+            "type": "integer"
+          },
+          "staff": {
+            "type": "integer"
+          },
+          "max_staff": {
+            "type": "integer"
+          },
+          "parents": {
+            "type": "integer"
+          },
+          "pending_invites": {
+            "type": "integer"
+          },
+          "admin_emails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "last_activity_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SchoolDashboard": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "children": {
+            "type": "integer"
+          },
+          "classes": {
+            "type": "integer"
+          },
+          "teachers": {
+            "type": "integer"
+          },
+          "parents": {
+            "type": "integer"
+          },
+          "present_today": {
+            "type": "integer"
+          },
+          "absent_today": {
+            "type": "integer"
+          },
+          "checked_out_today": {
+            "type": "integer"
+          },
+          "diaries_today": {
+            "type": "integer"
+          },
+          "pending_invitations": {
+            "type": "integer"
+          },
+          "children_without_guardian": {
+            "type": "integer"
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "plan": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "max_children": {
+                "type": "integer"
+              },
+              "max_staff": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "SchoolMember": {
+        "type": "object",
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "school_admin",
+              "teacher",
+              "parent"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended"
+            ]
+          },
+          "joined_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChildPatch": {
+        "type": "object",
+        "description": "Only these fields can be changed.",
+        "properties": {
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "date_of_birth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "class_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "graduated",
+              "withdrawn"
+            ]
+          },
+          "photo_consent": {
+            "type": "boolean"
+          },
+          "allergies": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "medical_notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "example": {
+          "class_id": "00000000-0000-0000-0000-0000000000c1",
+          "allergies": "Eggs, milk"
+        }
+      },
+      "InviteResult": {
+        "type": "object",
+        "properties": {
+          "invitation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "already_member": {
+            "type": "boolean"
+          },
+          "linked_children": {
+            "type": "integer"
+          },
+          "linked_classes": {
+            "type": "integer"
+          }
+        }
+      },
+      "ChildImportRow": {
+        "type": "object",
+        "required": [
+          "first_name",
+          "last_name"
+        ],
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "example": "Anya"
+          },
+          "last_name": {
+            "type": "string",
+            "example": "Sen"
+          },
+          "date_of_birth": {
+            "type": "string",
+            "format": "date",
+            "example": "2022-01-05"
+          },
+          "class_name": {
+            "type": "string",
+            "example": "KG-1 Sunflowers"
+          },
+          "photo_consent": {
+            "type": "boolean",
+            "example": true
+          },
+          "allergies": {
+            "type": "string"
+          },
+          "parent_email": {
+            "type": "string",
+            "format": "email",
+            "example": "ritu.sen@example.com"
+          },
+          "parent_name": {
+            "type": "string",
+            "example": "Ritu Sen"
+          }
+        }
+      },
+      "ChildImportResult": {
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "parent_invites": {
+            "type": "integer"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {
+                  "type": "integer",
+                  "example": 5
+                },
+                "field": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "class_name"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "No class called \"Moon Class\""
+                }
+              }
+            }
+          }
+        }
+      },
+      "PeopleImportRow": {
+        "type": "object",
+        "required": [
+          "email",
+          "full_name"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "leela@example.com"
+          },
+          "full_name": {
+            "type": "string",
+            "example": "Leela Das"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "teacher",
+              "school_admin",
+              "parent"
+            ],
+            "example": "teacher"
+          },
+          "class_names": {
+            "type": "string",
+            "example": "KG-1 Sunflowers; KG-2 Daisies"
+          }
+        }
+      },
+      "PeopleImportResult": {
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "invited": {
+            "type": "integer"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {
+                  "type": "integer",
+                  "example": 5
+                },
+                "field": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "class_name"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "No class called \"Moon Class\""
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

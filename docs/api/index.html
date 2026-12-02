@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LittleSteps API</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="swagger-ui/swagger-ui.css">
+<style>
+  :root { --plum:#6C3FC5; --sun:#FFC93C; --ink:#2B1740; }
+  body { margin:0; background:#FFF8E7; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .top { background:var(--sun); color:var(--ink); padding:14px max(4vw,16px); display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .top img { width:48px; height:48px; border-radius:14px; border:3px solid var(--ink); }
+  .top h1 { margin:0; font-size:24px; line-height:1.1; }
+  .top p { margin:2px 0 0; font-size:14px; }
+  .note { background:#fff; border:2px solid #EADFF5; border-radius:14px; margin:14px max(4vw,16px) 0; padding:10px 14px; font-size:14px; color:var(--ink); }
+  .note code { background:#FFF1C2; padding:1px 6px; border-radius:6px; }
+  .swagger-ui .topbar { display:none; }
+  .swagger-ui .info { margin:24px 0; }
+  .swagger-ui .scheme-container { background:#fff; border-radius:14px; box-shadow:none; border:2px solid #EADFF5; }
+  .swagger-ui .opblock.opblock-post { border-color:var(--plum); background:rgba(108,63,197,.05); }
+  .swagger-ui .opblock.opblock-post .opblock-summary-method { background:var(--plum); }
+  .swagger-ui .btn.authorize { color:var(--plum); border-color:var(--plum); }
+  .swagger-ui .btn.authorize svg { fill:var(--plum); }
+  #ui { max-width:1240px; margin:0 auto; padding:0 max(2vw,8px) 40px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <img src="logo.png" alt="LittleSteps logo">
+  <div>
+    <h1>LittleSteps API</h1>
+    <p>Server functions for super admins, school admins, teachers and parents</p>
+  </div>
+</header>
+<div class="note">
+  <b>To send real requests:</b> run <code>npm run docs:api</code> in the project and open the address it prints.
+  Pick your server, click <b>Authorize</b>, paste your project's <b>anon key</b>, then use <b>Sign in</b> to get a token.
+  Every call runs as that user, so the database decides what they're allowed to do.
+</div>
+<div id="ui"></div>
+<script src="swagger-ui/swagger-ui-bundle.js"></script>
+<script>
+{
+  window.ui = SwaggerUIBundle({
+    url: 'openapi.json',
+    dom_id: '#ui',
+    deepLinking: true,
+    persistAuthorization: true,
+    displayRequestDuration: true,
+    docExpansion: 'list',
+    defaultModelsExpandDepth: 0,
+    tryItOutEnabled: false,
+    filter: true,
+    // Supabase needs both headers on RPC calls; mirror the apikey into the request if only bearer is set
+    requestInterceptor: (req) => { req.headers['Content-Type'] = 'application/json'; return req; },
+  });
+}
+</script>
+</body>
+</html>

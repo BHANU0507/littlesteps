@@ -16,6 +16,21 @@ const me = await api.me.context();                          // who am I, which s
 await api.school(schoolId).invite({ email, fullName, role: 'teacher', classIds: [kg1] });
 ```
 
+## Swagger UI (try the API in your browser)
+
+```bash
+npm install        # once
+npm run docs:api   # → http://localhost:8787
+```
+
+1. Pick the server: your Supabase project (type its ref in `project`), or local Supabase.
+2. **Authorize** → paste your project's **anon key** into `apikey`.
+3. **Sign in** (`POST /auth/v1/token`) → **Try it out** with your email and password, and copy `access_token`.
+4. **Authorize** again → paste the token into `bearerAuth`.
+5. Open any function → **Try it out** → **Execute**. It runs as that user, so a parent gets "403 Not allowed" on admin functions. That's the security working.
+
+The spec lives in `docs/api/openapi.json` and is built from `scripts/build-openapi.mjs` (`npm run docs:build`). `npm run test:openapi` fails if the spec and the database ever disagree: a missing function, a renamed parameter, or a wrong "required" flag. You can also import `openapi.json` into Postman or Insomnia.
+
 ## Functions
 
 ### Everyone (signed in)
@@ -101,6 +116,7 @@ Both require `Authorization: Bearer <WEBHOOK_SECRET>`.
 | `npm run test:db` | 99 security tests + 103 API tests on an in-process Postgres |
 | `npm run test:api-client` | 11 tests: CSV reader, error mapping, client wiring |
 | `npm run test:functions` | 9 email template tests (needs Deno, downloaded automatically) |
+| `npm run test:openapi` | Swagger spec is valid and matches every function's parameters in the database |
 
 ## Going live: Step 2
 
