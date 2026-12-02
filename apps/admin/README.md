@@ -26,7 +26,7 @@ npm run admin                                      # → http://localhost:3000
 
 ## Tests
 
-`npm run test:e2e` builds the site and clicks through every page in Chrome against a **mock** Supabase: 48 checks covering logins, school creation, invitations, CSV import, settings and the phone layout. Screenshots go to `apps/admin/e2e/screenshots/`. You need Google Chrome installed, or set `CHROME_PATH`. Build with `NEXT_PUBLIC_SUPABASE_URL=https://mock.supabase.co` for this test.
+`npm run test:e2e:admin` (from the repo root) builds the site and clicks through every page in Chrome against a **mock** Supabase: 48 checks covering logins, school creation, invitations, CSV import, settings and the phone layout. Screenshots go to `apps/admin/e2e/screenshots/`. You need Google Chrome installed, or set `CHROME_PATH`.
 
 ## Deploy on Vercel
 

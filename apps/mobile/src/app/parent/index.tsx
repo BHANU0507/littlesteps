@@ -6,7 +6,8 @@ import { BellButton } from '../../components/HeaderButtons';
 import { Face, KidIcon, type IconName } from '../../components/KidIcon';
 import { PhotoGrid } from '../../components/PhotoGrid';
 import { ChildPicker } from '../../components/Pickers';
-import { Avatar, Button, Card, CardTitle, ErrorText, Field, Loading, P, Screen } from '../../components/ui';
+import { SchoolBar } from '../../components/SchoolBar';
+import { Avatar, Button, Card, CardTitle, Empty, ErrorText, Field, Loading, P, Screen } from '../../components/ui';
 import {
   useAnnouncements, useAttendance, useDiary, useHomework, useLiveRefresh, usePhotos, useReportAbsence,
 } from '../../api/queries';
@@ -19,8 +20,8 @@ const MEAL = { all: 'Ate it all', most: 'Ate most', some: 'A little', none: "Did
 const MOOD = { happy: 'Happy', calm: 'Calm', tired: 'Sleepy', upset: 'Sad', sick: 'Unwell' } as const;
 
 export default function ParentToday() {
-  const { profile, signOut } = useAuth();
-  const { child, childId } = useSelection();
+  const { profile, signOut, hasModule, hasDiaryField } = useAuth();
+  const { child, childId, listsLoading } = useSelection();
   const att = useAttendance(childId ? [childId] : []);
   const diary = useDiary(childId);
   const photos = usePhotos({ childId });
@@ -37,7 +38,8 @@ export default function ParentToday() {
   if (!child) {
     return (
       <Screen title="Hello!" icon="sun" tone="sun">
-        <Loading />
+        <SchoolBar />
+        {listsLoading ? <Loading /> : <Empty icon="heart" text="No children are linked to your account at this school yet. Please ask the school office." />}
         <Button label="Sign out" tone="muted" onPress={signOut} />
       </Screen>
     );
@@ -62,38 +64,39 @@ export default function ParentToday() {
       refreshing={att.isFetching || diary.isFetching}
       onRefresh={() => { att.refetch(); diary.refetch(); photos.refetch(); notices.refetch(); hw.refetch(); }}
     >
+      <SchoolBar />
       <ChildPicker />
       {/* Where is my child right now */}
-      <Card style={{ backgroundColor: where.color }}>
+      <Card style={hasModule('attendance') ? { backgroundColor: where.color } : undefined}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <Avatar id={child.id} name={child.first_name} size={64} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: fonts.display, fontSize: 26, lineHeight: 30, color: colors.ink }}>{child.first_name}</Text>
-            <Text style={{ fontFamily: fonts.label, fontSize: 15, color: colors.ink }}>{where.text}</Text>
+            {hasModule('attendance') ? <Text style={{ fontFamily: fonts.label, fontSize: 15, color: colors.ink }}>{where.text}</Text> : null}
           </View>
-          <Float><KidIcon name={where.icon} size={46} /></Float>
+          {hasModule('attendance') ? <Float><KidIcon name={where.icon} size={46} /></Float> : null}
         </View>
       </Card>
 
-      {notices.data?.slice(0, 1).map((n) => (
+      {hasModule('notices') && notices.data?.slice(0, 1).map((n) => (
         <Card key={n.id} tone="sun" index={1}>
           <CardTitle icon="megaphone">{n.title}</CardTitle>
           <P>{n.body}</P>
         </Card>
       ))}
 
-      <Card index={2}>
+      {hasModule('diary') ? <Card index={2}>
         <CardTitle icon="book">Today's diary</CardTitle>
         {!d ? <P muted>The teacher hasn't shared today's diary yet. You'll get a notification when it's ready.</P> : (
           <>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
-              <DiaryTile icon={<KidIcon name="apple" size={34} />} k="Lunch" v={d.meal ? MEAL[d.meal] : '—'} bg="#FFE0DD" />
-              <DiaryTile icon={<KidIcon name="moon" size={34} />} k="Nap" v={napText} bg="#EDE4FF" />
-              <DiaryTile icon={d.mood ? <Face mood={d.mood} size={34} /> : <KidIcon name="sun" size={34} />} k="Mood" v={d.mood ? MOOD[d.mood] : '—'} bg="#FFF1C2" />
-              <DiaryTile icon={<KidIcon name="drop" size={34} />} k="Toilet" v={d.toilet_count == null ? '—' : `${d.toilet_count} times`} bg="#D6EEFF" />
+              {hasDiaryField('meal') ? <DiaryTile icon={<KidIcon name="apple" size={34} />} k="Lunch" v={d.meal ? MEAL[d.meal] : '—'} bg="#FFE0DD" /> : null}
+              {hasDiaryField('nap') ? <DiaryTile icon={<KidIcon name="moon" size={34} />} k="Nap" v={napText} bg="#EDE4FF" /> : null}
+              {hasDiaryField('mood') ? <DiaryTile icon={d.mood ? <Face mood={d.mood} size={34} /> : <KidIcon name="sun" size={34} />} k="Mood" v={d.mood ? MOOD[d.mood] : '—'} bg="#FFF1C2" /> : null}
+              {hasDiaryField('toilet') ? <DiaryTile icon={<KidIcon name="drop" size={34} />} k="Toilet" v={d.toilet_count == null ? '—' : `${d.toilet_count} times`} bg="#D6EEFF" /> : null}
             </View>
-            {d.activities.length ? <P style={{ marginTop: 10 }}><Text style={{ fontFamily: fonts.bodyBold }}>We did: </Text>{d.activities.join(', ')}</P> : null}
-            {d.note ? (
+            {hasDiaryField('activities') && d.activities.length ? <P style={{ marginTop: 10 }}><Text style={{ fontFamily: fonts.bodyBold }}>We did: </Text>{d.activities.join(', ')}</P> : null}
+            {hasDiaryField('note') && d.note ? (
               <View style={{ marginTop: 10, backgroundColor: colors.soft, borderRadius: 18, padding: 12 }}>
                 <Text style={{ fontFamily: fonts.label, color: colors.muted }}>From the teacher</Text>
                 <P>{d.note}</P>
@@ -101,9 +104,9 @@ export default function ParentToday() {
             ) : null}
           </>
         )}
-      </Card>
+      </Card> : null}
 
-      {todo.length ? (
+      {hasModule('homework') && todo.length ? (
         <Bouncy onPress={() => router.push('/parent/family/homework')} accessibilityRole="button">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.plum, borderRadius: 24, padding: 16,
             borderBottomWidth: 5, borderBottomColor: colors.plumDark }}>
@@ -117,10 +120,12 @@ export default function ParentToday() {
         </Bouncy>
       ) : null}
 
-      <CardTitle icon="gallery">Latest moments</CardTitle>
-      <PhotoGrid photos={(photos.data ?? []).slice(0, 4)} loading={photos.isLoading} />
+      {hasModule('photos') ? <>
+        <CardTitle icon="gallery">Latest moments</CardTitle>
+        <PhotoGrid photos={(photos.data ?? []).slice(0, 4)} loading={photos.isLoading} />
+      </> : null}
 
-      <Card tone="pink" index={4}>
+      {hasModule('attendance') ? <Card tone="pink" index={4}>
         <CardTitle icon="heart">Staying home tomorrow?</CardTitle>
         <Field label="Reason (optional)" value={reason} onChangeText={setReason} placeholder="Fever, family trip…" />
         <ErrorText error={report.error} />
@@ -128,7 +133,7 @@ export default function ParentToday() {
           <Button label="Tell the teacher" icon="send" tone="tomato" loading={report.isPending}
             onPress={() => report.mutate({ childId: child.id, date: today(1), reason: reason.trim() }, { onSuccess: () => setSent(true) })} />
         )}
-      </Card>
+      </Card> : null}
     </Screen>
   );
 }

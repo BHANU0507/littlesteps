@@ -3,12 +3,15 @@ import { Text, View } from 'react-native';
 import { Bouncy, FadeInUp } from '../../../components/anim';
 import { BellButton } from '../../../components/HeaderButtons';
 import { Avatar, Empty, Loading, Screen } from '../../../components/ui';
-import { useThreads } from '../../../api/queries';
+import { useChildIdsInClasses, useThreads } from '../../../api/queries';
+import { useSelection } from '../../../lib/selection';
 import { niceDate, timeOf, today } from '../../../lib/dates';
 import { colors, fonts } from '../../../theme';
 
 export default function TeacherInbox() {
-  const threads = useThreads();
+  const { classes } = useSelection();
+  const ids = useChildIdsInClasses(classes.map((c) => c.id));
+  const threads = useThreads(classes.length ? ids.data : []);
   const unread = (threads.data ?? []).reduce((n, t) => n + t.unread, 0);
   return (
     <Screen title="Messages" subtitle={unread ? `${unread} new from families` : 'Talk with families'} icon="chat" tone="leaf"

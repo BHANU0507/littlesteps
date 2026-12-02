@@ -10,8 +10,8 @@ import { useAuth } from '../lib/auth';
 import { colors, fonts } from '../theme';
 
 export default function Login() {
-  const { session, signIn, signUp } = useAuth();
-  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const { session, signIn, signUp, resetPassword } = useAuth();
+  const [mode, setMode] = useState<'in' | 'up' | 'forgot'>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,15 +22,21 @@ export default function Login() {
 
   async function submit() {
     setErr(null); setInfo(null);
-    if (!email.includes('@') || password.length < 8) {
-      setErr('Enter your email and a password of at least 8 characters.');
+    if (!email.includes('@')) { setErr('Enter your email address.'); return; }
+    if (mode === 'forgot') {
+      setBusy(true);
+      const e = await resetPassword(email);
+      setBusy(false);
+      if (e) setErr(e);
+      else setInfo('If that email has an account, a reset link is on its way. Open it, choose a new password, then sign in here.');
       return;
     }
+    if (password.length < 8) { setErr('Passwords are at least 8 characters.'); return; }
     setBusy(true);
     const e = mode === 'in' ? await signIn(email, password) : await signUp(email, password);
     setBusy(false);
     if (e) setErr(e);
-    else if (mode === 'up') setInfo('Account created! Check your email to confirm, then sign in.');
+    else if (mode === 'up') setInfo('Account created! If asked, confirm your email, then sign in.');
   }
 
   return (
@@ -55,13 +61,20 @@ export default function Login() {
         </FadeInUp>
         <FadeInUp index={2} style={st.card}>
           <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-          <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'in' ? 'password' : 'new-password'} />
+          {mode !== 'forgot' ? (
+            <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'in' ? 'password' : 'new-password'} />
+          ) : null}
           <ErrorText error={err} />
           {info ? <Text style={{ color: colors.leafDark, marginTop: 8, fontFamily: fonts.bodyBold }}>{info}</Text> : null}
-          <Button label={mode === 'in' ? "Let's go!" : 'Create my account'} onPress={submit} loading={busy} />
-          <Pressable onPress={() => setMode(mode === 'in' ? 'up' : 'in')} style={{ padding: 14 }}>
+          <Button label={mode === 'in' ? "Let's go!" : mode === 'up' ? 'Create my account' : 'Send reset link'} onPress={submit} loading={busy} />
+          {mode === 'in' ? (
+            <Pressable onPress={() => { setMode('forgot'); setErr(null); setInfo(null); }} style={{ paddingTop: 12 }} accessibilityRole="button">
+              <Text style={{ textAlign: 'center', color: colors.muted, fontFamily: fonts.label, fontSize: 14 }}>Forgot your password?</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr(null); setInfo(null); }} style={{ padding: 14 }} accessibilityRole="button">
             <Text style={{ textAlign: 'center', color: colors.plum, fontFamily: fonts.heading, fontSize: 15 }}>
-              {mode === 'in' ? 'Invited by your school? Create your account' : 'Already have an account? Sign in'}
+              {mode === 'in' ? 'Invited by your school? Create your account' : 'Back to sign in'}
             </Text>
           </Pressable>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center' }}>

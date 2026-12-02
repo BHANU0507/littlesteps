@@ -2,9 +2,10 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { useAuth } from './auth';
+import { routeFor, workspaceFor } from './notificationRoute';
 import { supabase } from './supabase';
 
 Notifications.setNotificationHandler({
@@ -43,30 +44,27 @@ async function registerToken(userId: string) {
   );
 }
 
-/** Where a tapped notification should take the user. */
-function routeFor(data: Record<string, unknown> | undefined, isParent: boolean) {
-  const type = String(data?.type ?? '');
-  const parent: Record<string, string> = {
-    chat: '/parent/chat', photo: '/parent/photos', homework: '/parent/family/homework', remark: '/parent/family/progress',
-  };
-  const teacher: Record<string, string> = { chat: '/teacher/chat', homework: '/teacher/class/homework', attendance: '/teacher' };
-  return (isParent ? parent : teacher)[type] ?? (isParent ? '/parent' : '/teacher');
-}
-
 /** Registers this device for push and handles taps. Mount once inside AuthProvider. */
 export function usePushNotifications() {
-  const { profile } = useAuth();
+  const auth = useAuth();
+  const userId = auth.me?.profile?.id;
+  // The tap listener lives as long as the user is signed in; read the latest workspace from a ref.
+  const latest = useRef(auth);
+  latest.current = auth;
 
   useEffect(() => {
-    if (!profile) return;
-    registerToken(profile.id).catch((e) => console.warn('push registration failed', e));
-    const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
+    if (!userId) return;
+    registerToken(userId).catch((e) => console.warn('push registration failed', e));
+    const sub = Notifications.addNotificationResponseReceivedListener(async (resp) => {
       const data = resp.notification.request.content.data as Record<string, unknown> | undefined;
       const id = data?.outbox_id;
       if (typeof id === 'string') supabase.from('notification_outbox').update({ read_at: new Date().toISOString() }).eq('id', id).then(() => {});
-      router.push(routeFor(data, profile.role === 'parent') as never);
+      const { workspaces, workspace, switchWorkspace } = latest.current;
+      const target = workspaceFor(data, workspaces, workspace);
+      if (!target) return;
+      if (target.key !== workspace?.key) await switchWorkspace(target.key);
+      router.push(routeFor(data?.type, target.mode) as never);
     });
     return () => sub.remove();
-  }, [profile?.id]);
+  }, [userId]);
 }
-

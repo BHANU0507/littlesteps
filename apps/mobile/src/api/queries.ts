@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useAuth } from '../lib/auth';
 import { today } from '../lib/dates';
-import { PHOTO_BUCKET, supabase } from '../lib/supabase';
+import { api, PHOTO_BUCKET, supabase } from '../lib/supabase';
 import type {
   Announcement, Attendance, Child, ClassRow, DevArea, DiaryEntry, Game, Homework, Photo, Remark,
 } from '../lib/types';
@@ -20,22 +20,38 @@ const must = <T,>(r: { data: T | null; error: { message: string } | null }): T =
 const mustAs = <T,>(r: unknown): T => must<T>(r as { data: T | null; error: { message: string } | null });
 
 // ---------- Classes & children ----------
+// RLS returns everything a person may see across *all* their schools and roles, so every
+// list here is also filtered to the active workspace (one school, teacher or parent mode).
+
+/** Staff mode: the classes I teach (school admins: every open class in the school). */
 export const useMyClasses = () => {
-  const { profile } = useAuth();
+  const { profile, workspace } = useAuth();
+  const staff = workspace?.mode === 'teacher';
   return useQuery({
-    queryKey: ['classes', profile?.id],
-    enabled: !!profile,
-    queryFn: async () => must<ClassRow[]>(await supabase.from('classes').select('*').order('name')),
+    queryKey: ['classes', workspace?.key],
+    enabled: !!profile && staff,
+    queryFn: async () => {
+      if (workspace!.isAdmin) {
+        return must<ClassRow[]>(await supabase.from('classes').select('id, school_id, name, academic_year, room, archived')
+          .eq('school_id', workspace!.school.id).eq('archived', false).order('name'));
+      }
+      return mustAs<ClassRow[]>(await supabase.from('classes')
+        .select('id, school_id, name, academic_year, room, archived, class_teachers!inner(teacher_id)')
+        .eq('school_id', workspace!.school.id).eq('archived', false).eq('class_teachers.teacher_id', profile!.id).order('name'));
+    },
   });
 };
 
+/** Parent mode: my own children at this school. */
 export const useMyChildren = () => {
-  const { profile } = useAuth();
+  const { profile, workspace } = useAuth();
   return useQuery({
-    queryKey: ['children', profile?.id],
-    enabled: !!profile,
+    queryKey: ['children', workspace?.key],
+    enabled: !!profile && workspace?.mode === 'parent',
     queryFn: async () =>
-      must<Child[]>(await supabase.from('children').select('*').order('first_name')),
+      mustAs<Child[]>(await supabase.from('children').select('*, child_guardians!inner(guardian_id)')
+        .eq('school_id', workspace!.school.id).eq('status', 'active').eq('child_guardians.guardian_id', profile!.id)
+        .order('first_name')),
   });
 };
 
@@ -44,7 +60,17 @@ export const useClassChildren = (classId: string | null) =>
     queryKey: ['class-children', classId],
     enabled: !!classId,
     queryFn: async () =>
-      must<Child[]>(await supabase.from('children').select('*').eq('class_id', classId!).order('first_name')),
+      must<Child[]>(await supabase.from('children').select('*').eq('class_id', classId!).eq('status', 'active').order('first_name')),
+  });
+
+/** Staff mode: ids of every child in the given classes (used to filter the chat inbox). */
+export const useChildIdsInClasses = (classIds: string[]) =>
+  useQuery({
+    queryKey: ['class-children', 'ids', classIds],
+    enabled: classIds.length > 0,
+    queryFn: async () =>
+      must<{ id: string }[]>(await supabase.from('children').select('id').in('class_id', classIds).eq('status', 'active'))
+        .map((r) => r.id),
   });
 
 export const useUpdateCareInfo = () => {
@@ -59,11 +85,17 @@ export const useUpdateCareInfo = () => {
 };
 
 // ---------- Realtime: refetch when teachers post ----------
+// Several mounted screens (tabs stay alive) can listen to the same table. Supabase reuses a
+// channel with the same name, and adding listeners to an already-subscribed channel throws,
+// so every subscription gets its own name.
+let channelSeq = 0;
+const channelName = (base: string) => `${base}-${++channelSeq}`;
+
 export const useLiveRefresh = (table: string, keys: unknown[][]) => {
   const qc = useQueryClient();
   useEffect(() => {
     const ch = supabase
-      .channel(`live-${table}`)
+      .channel(channelName(`live-${table}`))
       .on('postgres_changes', { event: '*', schema: 'public', table }, () =>
         keys.forEach((k) => qc.invalidateQueries({ queryKey: k })),
       )
@@ -310,13 +342,13 @@ export const useAddRemark = () => {
 
 // ---------- Announcements ----------
 export const useAnnouncements = () => {
-  const { profile } = useAuth();
+  const { profile, workspace } = useAuth();
   return useQuery({
-    queryKey: ['announcements', profile?.school_id],
+    queryKey: ['announcements', workspace?.key],
     enabled: !!profile,
     queryFn: async () =>
       must<Announcement[]>(await supabase.from('announcements').select('id, title, body, created_at')
-        .order('created_at', { ascending: false }).limit(10)),
+        .eq('school_id', profile!.school_id).order('created_at', { ascending: false }).limit(10)),
   });
 };
 
@@ -351,27 +383,46 @@ export const useLearningStats = (childId: string | null) =>
   });
 
 // ---------- Chat ----------
-export interface Thread { child_id: string; first_name: string; last_name: string; last_body: string | null; last_at: string | null; unread: number }
+export interface Thread { child_id: string; school_id: string; first_name: string; last_name: string; last_body: string | null; last_at: string | null; unread: number }
 export interface Message {
   id: string; child_id: string; sender_id: string; body: string; created_at: string;
-  sender: { full_name: string; role: string } | null;
+  sender: { full_name: string } | null;
 }
 
-export const useThreads = () => {
-  const { profile } = useAuth();
+/** Chat inbox for the active school, limited to the given children (my kids, or my classes' kids). */
+export const useThreads = (childIds: string[] | undefined) => {
+  const { profile, workspace } = useAuth();
   return useQuery({
-    queryKey: ['threads', profile?.id],
-    enabled: !!profile,
-    queryFn: async () => must<Thread[]>(await supabase.rpc('my_threads')),
+    queryKey: ['threads', workspace?.key, childIds],
+    enabled: !!profile && !!childIds,
+    queryFn: async () => {
+      const all = (await api.me.threads(profile!.school_id)) as Thread[];
+      const allowed = new Set(childIds);
+      return all.filter((t) => allowed.has(t.child_id));
+    },
   });
 };
+
+/** Who counts as "teacher" in a child's chat: the teachers of the child's class. */
+export const useClassStaffIds = (childId: string | null) =>
+  useQuery({
+    queryKey: ['staff-ids', childId],
+    enabled: !!childId,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const c = must<{ class_id: string | null }>(await supabase.from('children').select('class_id').eq('id', childId!).single());
+      if (!c.class_id) return [] as string[];
+      return must<{ teacher_id: string }[]>(await supabase.from('class_teachers').select('teacher_id').eq('class_id', c.class_id))
+        .map((r) => r.teacher_id);
+    },
+  });
 
 export const useMessages = (childId: string | null) => {
   const qc = useQueryClient();
   useEffect(() => {
     if (!childId) return;
     const ch = supabase
-      .channel(`chat-${childId}`)
+      .channel(channelName(`chat-${childId}`))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `child_id=eq.${childId}` }, () => {
         qc.invalidateQueries({ queryKey: ['messages', childId] });
         qc.invalidateQueries({ queryKey: ['threads'] });
@@ -383,7 +434,7 @@ export const useMessages = (childId: string | null) => {
     queryKey: ['messages', childId],
     enabled: !!childId,
     queryFn: async () => mustAs<Message[]>(await supabase.from('messages')
-      .select('id, child_id, sender_id, body, created_at, sender:profiles!messages_sender_id_fkey(full_name, role)')
+      .select('id, child_id, sender_id, body, created_at, sender:profiles!messages_sender_id_fkey(full_name)')
       .eq('child_id', childId!).order('created_at', { ascending: false }).limit(200)),
   });
 };
@@ -468,17 +519,18 @@ export const useNotifications = () => {
   useEffect(() => {
     if (!profile) return;
     const ch = supabase
-      .channel(`bell-${profile.id}`)
+      .channel(channelName(`bell-${profile.id}`))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notification_outbox', filter: `user_id=eq.${profile.id}` },
         () => qc.invalidateQueries({ queryKey: ['notifications'] }))
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [profile?.id]);
   return useQuery({
-    queryKey: ['notifications', profile?.id],
+    queryKey: ['notifications', profile?.id, profile?.school_id],
     enabled: !!profile,
     queryFn: async () => must<AppNotification[]>(await supabase.from('notification_outbox')
-      .select('id, title, body, data, created_at, read_at').order('created_at', { ascending: false }).limit(50)),
+      .select('id, title, body, data, created_at, read_at').eq('school_id', profile!.school_id)
+      .order('created_at', { ascending: false }).limit(50)),
   });
 };
 
@@ -487,7 +539,7 @@ export const useMarkAllRead = () => {
   const { profile } = useAuth();
   return useMutation({
     mutationFn: async () => must(await supabase.from('notification_outbox')
-      .update({ read_at: new Date().toISOString() }).eq('user_id', profile?.id ?? '').is('read_at', null)),
+      .update({ read_at: new Date().toISOString() }).eq('user_id', profile?.id ?? '').eq('school_id', profile?.school_id ?? '').is('read_at', null)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   });
 };

@@ -7,11 +7,13 @@ import { RemarkList } from '../../../components/RemarkList';
 import { Button, Card, CardTitle, ErrorText, Field, H, P, Row, Screen } from '../../../components/ui';
 import { GAMES } from '../../../features/learn/games';
 import { useLearningStats, useRemarks, useUpdateCareInfo } from '../../../api/queries';
+import { useAuth } from '../../../lib/auth';
 import { useSelection } from '../../../lib/selection';
 import { colors, fonts } from '../../../theme';
 
 export default function ParentProgress() {
   const { child, childId } = useSelection();
+  const { hasModule } = useAuth();
   const remarks = useRemarks(childId);
   const stats = useLearningStats(childId);
   const care = useUpdateCareInfo();
@@ -32,10 +34,10 @@ export default function ParentProgress() {
   });
 
   return (
-    <Screen title="Progress" subtitle={child?.first_name} icon="star" left={<BackButton />}
+    <Screen title={hasModule('remarks') || hasModule('learning') ? 'Progress' : 'Care & privacy'} subtitle={child?.first_name} icon="star" left={<BackButton />}
       refreshing={remarks.isFetching} onRefresh={() => { remarks.refetch(); stats.refetch(); }}>
       <ChildPicker />
-      <Card>
+      {hasModule('learning') ? <Card>
         <CardTitle icon="blocks">Learning corner</CardTitle>
         {totals.map((t) => (
           <View key={t.id} style={{ marginVertical: 6 }}>
@@ -49,10 +51,12 @@ export default function ParentProgress() {
             </View>
           </View>
         ))}
-      </Card>
+      </Card> : null}
 
-      <H>Teacher remarks</H>
-      <RemarkList remarks={remarks.data ?? []} loading={remarks.isLoading} />
+      {hasModule('remarks') ? <>
+        <H>Teacher remarks</H>
+        <RemarkList remarks={remarks.data ?? []} loading={remarks.isLoading} />
+      </> : null}
 
       <Card tone="leaf">
         <CardTitle icon="shield">Care info & privacy</CardTitle>

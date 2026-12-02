@@ -1,6 +1,6 @@
 # LittleSteps — Kindergarten School App
 
-> **Build status:** Step 1 database ✅ [docs/DATABASE.md](docs/DATABASE.md) · Step 2 API ✅ [docs/API.md](docs/API.md) · Step 3 admin website ✅ [apps/admin](apps/admin/README.md) · Step 4 mobile app update: next (the app in `apps/mobile` still uses the old single-school setup until then).
+> **Build status:** Step 1 database ✅ [docs/DATABASE.md](docs/DATABASE.md) · Step 2 API ✅ [docs/API.md](docs/API.md) · Step 3 admin website ✅ [apps/admin](apps/admin/README.md) · Step 4 multi-school mobile app ✅ · **Next: run it on your laptop:** [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)
 >
 > ```
 > apps/mobile     Expo app for teachers & parents      npm run mobile
@@ -34,16 +34,16 @@ A mobile app (iOS, Android, web) for kindergartens. Teachers record the day, and
 ## Design system
 
 - **Fonts:** Baloo 2 (headings, buttons) and Nunito (body), from `@expo-google-fonts`.
-- **Icons:** `src/components/KidIcon.tsx` has 26 hand-drawn, two-tone sticker icons plus 5 mood faces (SVG, so they're sharp at any size). Use `<KidIcon name="backpack" size={32} />`.
-- **Logo:** `src/components/Logo.tsx`, a schoolhouse with a bell tower, a sun and little footprints. `assets/` holds the generated app icon, adaptive icon, splash and favicon.
-- **Animations:** `src/components/anim.tsx` provides `Bouncy` (squish on press, with haptics), `FadeInUp` (staggered entrance), `Float`, `PopWhen` (tab icons), `useShake`, `Confetti` and `BouncingDots`. All are built on React Native `Animated` and respect the system's Reduce Motion setting.
-- **Theme:** `src/theme.ts` holds the crayon palette, 3D button tones and font names.
+- **Icons:** `apps/mobile/src/components/KidIcon.tsx` (also exported as SVG strings from `packages/brand` for the website) has 26 hand-drawn, two-tone sticker icons plus 5 mood faces (SVG, so they're sharp at any size). Use `<KidIcon name="backpack" size={32} />`.
+- **Logo:** `apps/mobile/src/components/Logo.tsx`, a schoolhouse with a bell tower, a sun and little footprints. `apps/mobile/assets/` holds the generated app icon, adaptive icon, splash and favicon.
+- **Animations:** `apps/mobile/src/components/anim.tsx` provides `Bouncy` (squish on press, with haptics), `FadeInUp` (staggered entrance), `Float`, `PopWhen` (tab icons), `useShake`, `Confetti` and `BouncingDots`. All are built on React Native `Animated` and respect the system's Reduce Motion setting.
+- **Theme:** `apps/mobile/src/theme.ts` holds the crayon palette, 3D button tones and font names.
 
 ## Push notifications
 
 Database triggers write every event to `notification_outbox` (which also powers the in-app bell). The `send-push` Edge Function delivers them through Expo Push.
 
-1. `npx eas-cli init`: creates an EAS project and fills `extra.eas.projectId` in `app.json` (push tokens need it).
+1. `cd apps/mobile` then `npx eas-cli@latest init`: creates an EAS project and fills `extra.eas.projectId` in `app.json` (push tokens need it).
 2. Deploy the function:
    ```bash
    npx supabase functions deploy send-push --no-verify-jwt
@@ -62,42 +62,31 @@ Database triggers write every event to `notification_outbox` (which also powers 
 ## Project layout
 
 ```
-src/
-  app/                  Expo Router screens
-    login.tsx
-    index.tsx           sends each user to /teacher or /parent based on role
-    notifications.tsx   in-app bell (modal)
-    teacher/            index (today/attendance), diary, photos, chat/, class/ (homework, remarks, notices)
-    parent/             index (today), photos, chat, learn, family/ (homework, progress, pickups)
-  api/queries.ts        all data access (React Query hooks)
-  lib/                  supabase client, auth, selection context, types, dates
-  components/           UI kit, KidIcon, Logo, animations, chat thread, photo grid
-  features/learn/       game logic + prompt renderer
-supabase/
-  migrations/           schema + RLS policies + storage bucket
-  seed.sql              demo school, class, 8 children, 3 invitations
-  functions/send-push/  Edge Function: outbox → Expo Push
-  tests/rls.test.mjs    99 security tests (runs in-process Postgres, no Docker needed)
+apps/mobile/            Expo app for teachers and parents (iOS, Android, web)
+  src/app/              screens: login, choose (school/role), teacher/…, parent/…, notifications
+  src/api/queries.ts    data access, always filtered to the active school + role
+  src/lib/auth.tsx      session, my schools, active workspace, invite claiming
+  e2e/run.mjs           browser test of the web build against a mock backend
+apps/admin/             Next.js website for super admins and school admins
+packages/api/           typed server-function client (both apps)
+packages/brand/         logo, colours, fonts, kid icons (both apps)
+supabase/migrations/    database, security rules, server functions
+supabase/functions/     send-push, send-email (Edge Functions)
+supabase/tests/         security and API tests (in-process Postgres, no Docker)
 ```
 
-## Getting started
+## Multi-school in the app (Step 4)
 
-1. **Create a Supabase project** at supabase.com (the free tier is fine).
-2. **Apply the schema.** Either:
-   - `npx supabase link --project-ref <ref>` then `npx supabase db push`, or
-   - paste `supabase/migrations/*.sql` and then `supabase/seed.sql` into the Dashboard SQL editor.
-3. **Configure the app:**
-   ```bash
-   cp .env.example .env   # fill in the URL and anon key from Project Settings → API
-   npm install
-   npx expo start         # press i / a / w, or scan the QR code with Expo Go
-   ```
-4. **Sign in.** Choose "Create account" with one of the seeded invited emails:
-   - `teacher@littlesteps.dev` → teacher of Sunflower (KG-1)
-   - `parent@littlesteps.dev` → parent of Maya
-   - `admin@littlesteps.dev` → school admin
+* After login the app loads `my_context()`: the person's schools and roles. Each school + role is a **workspace** (for example *Sunflower · Teacher* and *Rainbow · Parent*).
+* With one workspace the app opens it straight away. With several, the person picks one, and the **coloured school bar** (school logo, name and accent colour) has a **Switch** button. The choice is remembered on the phone.
+* Every list is filtered to the active workspace, so a teacher who is also a parent never sees the two mixed. Switching clears the cache.
+* Turning a feature off for a school (on the website) hides its tab, tile or card in the app. The diary shows only the fields the school picked.
+* "Today" uses the **school's time zone**, the same date the database uses.
+* New invitations are accepted automatically at login, so a second school appears without signing out.
+* Tapping a notification opens the right school and role first.
+* School admins can use the app in staff mode (every class); school settings stay on the website.
 
-   Any email that isn't invited is rejected by the database. For local testing, turn off "Confirm email" in Auth settings.
+**Run it on your laptop:** [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)
 
 ## Security model
 
@@ -117,11 +106,16 @@ supabase/
 
 Run the security suite with `npm run test:db`. All 99 tests should pass.
 
-## Scripts
+## Scripts (from the repo root)
 
-- `npm start`: dev server
-- `npm run typecheck`: TypeScript
-- `npm run test:db`: RLS and security tests
+| Command | What |
+|---|---|
+| `npm run mobile` | Start the app (Expo) |
+| `npm run admin` | Start the admin website on http://localhost:3000 |
+| `npm run typecheck` | TypeScript, every workspace |
+| `npm test` | Database security + API tests, API client tests, OpenAPI check |
+| `npm run test:e2e` | Browser tests for the website and the app (needs Google Chrome) |
+| `npm run docs:api` | Swagger UI for the API |
 
 ## Roadmap
 

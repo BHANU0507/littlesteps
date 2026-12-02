@@ -7,6 +7,7 @@ import { Button, Empty, Loading, Screen } from '../components/ui';
 import { useMarkAllRead, useNotifications } from '../api/queries';
 import { useAuth } from '../lib/auth';
 import { niceDate, timeOf } from '../lib/dates';
+import { routeFor, workspaceFor } from '../lib/notificationRoute';
 import { colors, fonts } from '../theme';
 
 const ICON: Record<string, IconName> = {
@@ -14,18 +15,17 @@ const ICON: Record<string, IconName> = {
 };
 
 export default function Notifications() {
-  const { profile } = useAuth();
+  const { workspace, workspaces, switchWorkspace } = useAuth();
   const list = useNotifications();
   const markAll = useMarkAllRead();
-  const parent = profile?.role === 'parent';
   const unread = (list.data ?? []).filter((n) => !n.read_at).length;
 
-  const go = (type: unknown) => {
-    const base = parent ? '/parent' : '/teacher';
-    const to: Record<string, string> = parent
-      ? { chat: '/parent/chat', photo: '/parent/photos', homework: '/parent/family/homework', remark: '/parent/family/progress' }
-      : { chat: '/teacher/chat', homework: '/teacher/class/homework', attendance: '/teacher' };
-    router.replace((to[String(type)] ?? base) as never);
+  // Same school, but maybe the other hat (e.g. a teacher who is also a parent here).
+  const go = async (data: Record<string, unknown>) => {
+    const target = workspaceFor(data, workspaces, workspace);
+    if (!target) return;
+    if (target.key !== workspace?.key) await switchWorkspace(target.key);
+    router.replace(routeFor(data?.type, target.mode) as never);
   };
 
   return (
@@ -34,7 +34,7 @@ export default function Notifications() {
       {unread ? <Button label="Mark all as read" tone="muted" small icon="check" onPress={() => markAll.mutate()} /> : null}
       {list.isLoading ? <Loading /> : !list.data?.length ? <Empty icon="bell" text="No notifications yet." /> : list.data.map((n, i) => (
         <FadeInUp key={n.id} index={i}>
-          <Bouncy onPress={() => go(n.data?.type)} style={{
+          <Bouncy onPress={() => go(n.data ?? {})} style={{
             flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: n.read_at ? '#fff' : '#FFF1C2',
             borderRadius: 20, padding: 12, borderWidth: 2, borderColor: colors.border, borderBottomWidth: 4,
           }}>

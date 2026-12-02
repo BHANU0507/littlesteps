@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useMarkThreadRead, useMessages, useSendMessage, type Message } from '../api/queries';
+import { useClassStaffIds, useMarkThreadRead, useMessages, useSendMessage, type Message } from '../api/queries';
 import { useAuth } from '../lib/auth';
 import { timeOf } from '../lib/dates';
 import { colors, fonts } from '../theme';
@@ -8,11 +8,15 @@ import { Bouncy, FadeInUp } from './anim';
 import { KidIcon } from './KidIcon';
 import { Empty, ErrorText, Loading } from './ui';
 
-const QUICK = ['Thank you!', 'Running late today', 'Will pick up early', 'Please call me'];
+const QUICK_PARENT = ['Thank you!', 'Running late today', 'Will pick up early', 'Please call me'];
+const QUICK_STAFF = ['Thank you!', 'Had a great day today', 'Please call the office', 'Noted, thanks'];
 
 export function ChatThread({ childId, childName }: { childId: string; childName: string }) {
   const { profile } = useAuth();
   const msgs = useMessages(childId);
+  const staff = useClassStaffIds(childId);
+  const staffIds = new Set(staff.data ?? []);
+  const QUICK = profile?.role === 'parent' ? QUICK_PARENT : QUICK_STAFF;
   const send = useSendMessage();
   const markRead = useMarkThreadRead();
   const [text, setText] = useState('');
@@ -39,7 +43,7 @@ export function ChatThread({ childId, childName }: { childId: string; childName:
               <Empty icon="chat" text={`Say hello! Messages about ${childName} go here.`} />
             </View>
           }
-          renderItem={({ item, index }) => <Bubble m={item} mine={item.sender_id === profile?.id} index={index} />}
+          renderItem={({ item, index }) => <Bubble m={item} mine={item.sender_id === profile?.id} teacher={staffIds.has(item.sender_id)} index={index} />}
         />
       )}
       <View style={st.quick}>
@@ -70,11 +74,11 @@ export function ChatThread({ childId, childName }: { childId: string; childName:
   );
 }
 
-function Bubble({ m, mine, index }: { m: Message; mine: boolean; index: number }) {
+function Bubble({ m, mine, teacher, index }: { m: Message; mine: boolean; teacher: boolean; index: number }) {
   const who = m.sender?.full_name ?? (mine ? 'You' : 'Family');
   return (
     <FadeInUp index={Math.min(index, 4)} style={{ alignItems: mine ? 'flex-end' : 'flex-start' }}>
-      {!mine ? <Text style={st.who}>{who}{m.sender?.role && m.sender.role !== 'parent' ? ' · Teacher' : ''}</Text> : null}
+      {!mine ? <Text style={st.who}>{who}{teacher ? ' · Teacher' : ''}</Text> : null}
       <View style={[st.bubble, mine ? st.mine : st.theirs]}>
         <Text style={[st.body, mine && { color: '#fff' }]}>{m.body}</Text>
       </View>

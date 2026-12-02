@@ -1,5 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createApi } from '@littlesteps/api';
 import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
@@ -29,3 +30,9 @@ if (Platform.OS !== 'web') {
 }
 
 export const PHOTO_BUCKET = 'photos';
+
+/** Typed server functions (shared with the admin website). */
+export const api = createApi(supabase);
+
+/** Admin website, used for password reset links and "manage on the web" buttons. */
+export const WEBSITE_URL = (process.env.EXPO_PUBLIC_WEBSITE_URL ?? '').replace(/\/$/, '');

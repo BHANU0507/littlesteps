@@ -1,3 +1,4 @@
+/** 'admin' = school admin working in staff mode (sees every class of the school). */
 export type Role = 'admin' | 'teacher' | 'parent';
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'checked_out';
 export type Meal = 'all' | 'most' | 'some' | 'none';
@@ -5,6 +6,7 @@ export type Mood = 'happy' | 'calm' | 'tired' | 'upset' | 'sick';
 export type DevArea = 'language' | 'numbers' | 'motor' | 'social' | 'creativity' | 'behaviour';
 export type Game = 'letters' | 'counting' | 'colors' | 'shapes';
 
+/** The signed-in person *as seen in the active workspace* (one school + one role). */
 export interface Profile {
   id: string;
   school_id: string;
@@ -19,6 +21,8 @@ export interface ClassRow {
   school_id: string;
   name: string;
   academic_year: string;
+  room: string | null;
+  archived: boolean;
 }
 
 export interface Child {
@@ -28,6 +32,7 @@ export interface Child {
   first_name: string;
   last_name: string;
   date_of_birth: string | null;
+  status: 'active' | 'graduated' | 'withdrawn';
   photo_consent: boolean;
   allergies: string | null;
   medical_notes: string | null;

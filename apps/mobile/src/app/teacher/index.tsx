@@ -5,7 +5,9 @@ import { Bouncy } from '../../components/anim';
 import { BellButton } from '../../components/HeaderButtons';
 import { KidIcon } from '../../components/KidIcon';
 import { ClassPicker } from '../../components/Pickers';
-import { Avatar, Button, Card, CardTitle, Field, Loading, P, Row, Screen } from '../../components/ui';
+import { SchoolBar } from '../../components/SchoolBar';
+import { Avatar, Button, Card, CardTitle, Empty, Field, Loading, P, Row, Screen } from '../../components/ui';
+import { useAuth } from '../../lib/auth';
 import {
   useAttendance, useClassChildren, useLiveRefresh, usePickups, useSetAttendance,
 } from '../../api/queries';
@@ -15,7 +17,8 @@ import type { Attendance, Child } from '../../lib/types';
 import { colors, fonts } from '../../theme';
 
 export default function AttendanceScreen() {
-  const { classId, classes } = useSelection();
+  const { classId, classes, listsLoading } = useSelection();
+  const { hasModule } = useAuth();
   const kids = useClassChildren(classId);
   const ids = (kids.data ?? []).map((k) => k.id);
   const att = useAttendance(ids);
@@ -33,7 +36,11 @@ export default function AttendanceScreen() {
   return (
     <Screen title={className} subtitle={niceDate(today())} icon="backpack" right={<BellButton />}
       refreshing={att.isFetching} onRefresh={() => { kids.refetch(); att.refetch(); }}>
+      <SchoolBar />
       <ClassPicker />
+      {!listsLoading && !classes.length ? <Empty icon="backpack" text="You haven't been given a class yet. Your school admin can add you to one." /> : null}
+      {classes.length && !hasModule('attendance') ? <Card><P muted>Attendance is switched off for this school. Use the tabs below for the diary, photos and chat.</P></Card> : null}
+      {classes.length && hasModule('attendance') ? <>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Stat n={`${present}`} of={ids.length} label="In class" color="#D4F5E3" icon="check" />
         <Stat n={`${absent}`} label="Absent" color="#FFE0DD" icon="heart" />
@@ -55,6 +62,7 @@ export default function AttendanceScreen() {
           ))}
         </Card>
       )}
+      </> : null}
       <PickupSheet child={pickup} onClose={() => setPickup(null)}
         onConfirm={(by) => { if (pickup) set.mutate({ childId: pickup.id, status: 'checked_out', pickedUpBy: by }); setPickup(null); }} />
     </Screen>

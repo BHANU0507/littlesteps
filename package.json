@@ -18,7 +18,9 @@
     "test": "npm run test:db && npm run test:api-client && npm run test:openapi",
     "docs:build": "node scripts/build-openapi.mjs",
     "docs:api": "node scripts/build-openapi.mjs && node scripts/serve-api-docs.mjs",
-    "test:e2e": "npm run build -w @littlesteps/admin && node apps/admin/e2e/run.mjs"
+    "test:e2e": "node scripts/e2e.mjs all",
+    "test:e2e:mobile": "node scripts/e2e.mjs mobile",
+    "test:e2e:admin": "node scripts/e2e.mjs admin"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",

@@ -54,3 +54,7 @@ apps/admin/.next/
 apps/admin/next-env.d.ts
 apps/admin/e2e/screenshots/
 *.tsbuildinfo
+
+# Mobile web test build
+apps/mobile/dist-web/
+apps/mobile/e2e/screenshots/

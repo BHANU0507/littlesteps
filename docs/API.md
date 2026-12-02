@@ -129,7 +129,7 @@ After Step 1 is live:
    npx supabase secrets set WEBHOOK_SECRET=<long random string, 32+ chars> \
      RESEND_API_KEY=re_… EMAIL_FROM="LittleSteps <hello@yourdomain.com>" APP_URL=https://app.yourdomain.com
    ```
-   `APP_URL` is where the admin portal will live (Step 4); invitation links point to `APP_URL/invite/<token>`.
+   `APP_URL` is where the admin website lives (Step 3); invitation links point to `APP_URL/invite/<token>`.
 4. **Deploy the functions:**
    ```bash
    npx supabase functions deploy send-email --no-verify-jwt
